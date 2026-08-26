@@ -62,6 +62,18 @@ class ExtractionError(Exception):
         self.document_id = document_id
 
 
+class RoutingError(Exception):
+    """Raised when the Document Router cannot select a backend for a document."""
+
+    def __init__(
+        self, message: str, *, error_type: ErrorType, document_id: UUID
+    ) -> None:
+        """Attach structured metadata so the orchestrator can route to quarantine."""
+        super().__init__(message)
+        self.error_type = error_type
+        self.document_id = document_id
+
+
 # ---------------------------------------------------------------------------
 # Sub-models
 # ---------------------------------------------------------------------------
