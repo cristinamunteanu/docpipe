@@ -1,0 +1,168 @@
+"""Domain Pydantic models for financial document types.
+
+These models are the target shapes that the LLM is asked to populate.
+strict=False is intentional: JSON numbers parsed from LLM output may be plain
+ints (e.g. 1_000_000) for fields typed as float, which strict mode rejects.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# ---------------------------------------------------------------------------
+# IncomeStatement
+# ---------------------------------------------------------------------------
+
+
+class IncomeStatement(BaseModel):
+    """Structured representation of an income / profit-and-loss statement."""
+
+    model_config = ConfigDict(strict=False)
+
+    company_name: str | None = None
+    period_start: str | None = None  # ISO-8601 date, e.g. "2024-01-01"
+    period_end: str | None = None    # ISO-8601 date, e.g. "2024-12-31"
+    currency: str = "USD"
+
+    revenue: float | None = None
+    cost_of_goods_sold: float | None = None
+    gross_profit: float | None = None
+    operating_expenses: float | None = None
+    operating_income: float | None = None
+    interest_expense: float | None = None
+    income_before_tax: float | None = None
+    income_tax_expense: float | None = None
+    net_income: float | None = None
+
+    earnings_per_share: float | None = None
+    shares_outstanding: float | None = None
+
+    @field_validator("revenue", "cost_of_goods_sold", "income_tax_expense", mode="before")
+    @classmethod
+    def non_negative(cls, v: float | None) -> float | None:
+        """Revenue, COGS, and tax expense must be zero or positive when present."""
+        if v is not None and v < 0:
+            raise ValueError("value must be >= 0")
+        return v
+
+    @field_validator("shares_outstanding", mode="before")
+    @classmethod
+    def positive_shares(cls, v: float | None) -> float | None:
+        """Shares outstanding must be strictly positive when present."""
+        if v is not None and v <= 0:
+            raise ValueError("shares_outstanding must be > 0")
+        return v
+
+
+# ---------------------------------------------------------------------------
+# BalanceSheet
+# ---------------------------------------------------------------------------
+
+
+class BalanceSheet(BaseModel):
+    """Structured representation of a balance sheet (statement of financial position)."""
+
+    model_config = ConfigDict(strict=False)
+
+    company_name: str | None = None
+    as_of_date: str | None = None  # ISO-8601 date, e.g. "2024-12-31"
+    currency: str = "USD"
+
+    # Assets
+    cash_and_equivalents: float | None = None
+    accounts_receivable: float | None = None
+    inventory: float | None = None
+    other_current_assets: float | None = None
+    total_current_assets: float | None = None
+    property_plant_equipment: float | None = None
+    intangible_assets: float | None = None
+    other_non_current_assets: float | None = None
+    total_assets: float | None = None
+
+    # Liabilities
+    accounts_payable: float | None = None
+    short_term_debt: float | None = None
+    other_current_liabilities: float | None = None
+    total_current_liabilities: float | None = None
+    long_term_debt: float | None = None
+    other_non_current_liabilities: float | None = None
+    total_liabilities: float | None = None
+
+    # Equity
+    common_stock: float | None = None
+    retained_earnings: float | None = None
+    other_equity: float | None = None
+    total_equity: float | None = None
+
+    @field_validator(
+        "cash_and_equivalents",
+        "accounts_receivable",
+        "inventory",
+        "total_current_assets",
+        "total_assets",
+        "total_current_liabilities",
+        mode="before",
+    )
+    @classmethod
+    def non_negative_balance(cls, v: float | None) -> float | None:
+        """Asset and liability totals must be zero or positive when present."""
+        if v is not None and v < 0:
+            raise ValueError("value must be >= 0")
+        return v
+
+
+# ---------------------------------------------------------------------------
+# Invoice
+# ---------------------------------------------------------------------------
+
+
+class InvoiceLineItem(BaseModel):
+    """A single line on an invoice."""
+
+    model_config = ConfigDict(strict=False)
+
+    description: str
+    quantity: float | None = None
+    unit_price: float | None = None
+    total: float | None = None
+
+
+class Invoice(BaseModel):
+    """Structured representation of a vendor or customer invoice."""
+
+    model_config = ConfigDict(strict=False)
+
+    invoice_number: str | None = None
+    vendor_name: str | None = None
+    customer_name: str | None = None
+    issue_date: str | None = None  # ISO-8601 date
+    due_date: str | None = None    # ISO-8601 date
+    currency: str = "USD"
+
+    line_items: list[InvoiceLineItem] = Field(default_factory=list)
+
+    subtotal: float | None = None
+    tax_amount: float | None = None
+    discount_amount: float | None = None
+    total_amount: float | None = None
+
+    payment_status: Literal["paid", "pending", "overdue"] | None = None
+    payment_terms: str | None = None
+
+    @field_validator("subtotal", "tax_amount", "total_amount", mode="before")
+    @classmethod
+    def non_negative_amounts(cls, v: float | None) -> float | None:
+        """Invoice monetary amounts must be zero or positive when present."""
+        if v is not None and v < 0:
+            raise ValueError("value must be >= 0")
+        return v
+
+    @field_validator("discount_amount", mode="before")
+    @classmethod
+    def non_negative_discount(cls, v: float | None) -> float | None:
+        """Discount must be zero or positive when present."""
+        if v is not None and v < 0:
+            raise ValueError("discount_amount must be >= 0")
+        return v
