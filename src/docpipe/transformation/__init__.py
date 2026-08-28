@@ -32,7 +32,10 @@ def transform(
     prompt_version = "1.0"
     prompt_record = get_prompt(prompt_name, prompt_version)
 
-    schema_json = json.dumps(schema_cls.model_json_schema(), indent=2)
+    # Use an empty instance as the template so the model sees the exact flat
+    # structure to return, not the JSON Schema meta-document (which caused the
+    # model to mirror the schema shape and wrap values inside "properties").
+    schema_json = json.dumps(schema_cls().model_dump(), indent=2)
     formatted_prompt = prompt_record.template.format(
         schema_name=routing.schema_name,
         schema_json=schema_json,

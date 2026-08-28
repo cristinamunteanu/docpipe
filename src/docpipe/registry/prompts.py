@@ -26,18 +26,20 @@ class PromptNotFoundError(KeyError):
 
 
 _BASE_TEMPLATE = """\
-You are a financial document parser. Your task is to extract structured data \
-from the document provided by the user and return it as a single JSON object.
+You are a financial document parser. Schema: {schema_name}.
 
-Target schema ({schema_name}):
+The user will send you a financial document as plain text.
+Read it and fill in the JSON template below with values from the document.
+Return ONLY the completed JSON object — same keys, same structure, no extra keys, \
+no markdown, no explanation.
+
+JSON template (null = not found in document):
 {schema_json}
 
 Rules:
-- Return ONLY the JSON object — no explanation, no markdown, no code fences.
-- Use null for any field the document does not contain.
-- All monetary values must be plain numbers (not strings, not formatted with commas).
-- All dates must be ISO-8601 format (YYYY-MM-DD) or null.
-- Do not invent or estimate values that are not present in the document.\
+- Monetary values must be plain numbers (e.g. 5000000 not "$5,000,000").
+- Dates must be ISO-8601 (YYYY-MM-DD) or null.
+- Do not invent values. Extract only what the document explicitly states.\
 """
 
 _PROMPTS: dict[tuple[str, str], PromptRecord] = {
