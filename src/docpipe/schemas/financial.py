@@ -43,7 +43,7 @@ class IncomeStatement(BaseModel):
     @classmethod
     def non_negative(cls, v: float | None) -> float | None:
         """Revenue, COGS, and tax expense must be zero or positive when present."""
-        if v is not None and v < 0:
+        if isinstance(v, (int, float)) and v < 0:
             raise ValueError("value must be >= 0")
         return v
 
@@ -51,7 +51,7 @@ class IncomeStatement(BaseModel):
     @classmethod
     def positive_shares(cls, v: float | None) -> float | None:
         """Shares outstanding must be strictly positive when present."""
-        if v is not None and v <= 0:
+        if isinstance(v, (int, float)) and v <= 0:
             raise ValueError("shares_outstanding must be > 0")
         return v
 
@@ -108,7 +108,7 @@ class BalanceSheet(BaseModel):
     @classmethod
     def non_negative_balance(cls, v: float | None) -> float | None:
         """Asset and liability totals must be zero or positive when present."""
-        if v is not None and v < 0:
+        if isinstance(v, (int, float)) and v < 0:
             raise ValueError("value must be >= 0")
         return v
 
@@ -155,7 +155,7 @@ class Invoice(BaseModel):
     @classmethod
     def non_negative_amounts(cls, v: float | None) -> float | None:
         """Invoice monetary amounts must be zero or positive when present."""
-        if v is not None and v < 0:
+        if isinstance(v, (int, float)) and v < 0:
             raise ValueError("value must be >= 0")
         return v
 
@@ -163,6 +163,6 @@ class Invoice(BaseModel):
     @classmethod
     def non_negative_discount(cls, v: float | None) -> float | None:
         """Discount must be zero or positive when present."""
-        if v is not None and v < 0:
+        if isinstance(v, (int, float)) and v < 0:
             raise ValueError("discount_amount must be >= 0")
         return v
