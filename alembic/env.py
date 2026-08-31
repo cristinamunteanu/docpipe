@@ -16,8 +16,9 @@ fileConfig(config.config_file_name)  # type: ignore[arg-type]
 settings = get_settings()
 config.set_main_option("sqlalchemy.url", str(settings.db.url))
 
-# target_metadata will be populated once storage models are defined
-target_metadata = None
+from docpipe.storage.tables import metadata as storage_metadata  # noqa: E402
+
+target_metadata = storage_metadata
 
 
 def run_migrations_offline() -> None:
