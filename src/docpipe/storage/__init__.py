@@ -5,6 +5,9 @@ Routing logic:
   passed=False OR  confidence <  threshold  →  quarantine          (insert)
   already present in financial_records      →  duplicate           (skip)
 
+Early-stage failures (ingestion / routing / extraction) never reach store();
+the orchestrator records them via quarantine_failure() instead.
+
 Every attempt is appended to pipeline_runs regardless of outcome.
 """
 
@@ -12,15 +15,15 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from docpipe.models import DocumentRecord, TransformResult, ValidationReport
+from docpipe.models import DocumentRecord, ErrorType, TransformResult, ValidationReport
 from docpipe.storage.tables import financial_records, pipeline_runs, quarantine
 
-__all__ = ["store"]
+__all__ = ["store", "quarantine_failure"]
 
 Outcome = Literal["stored", "quarantined", "duplicate"]
 
@@ -116,3 +119,60 @@ def store(
         )
 
     return outcome
+
+
+def quarantine_failure(
+    *,
+    document_id: UUID,
+    content_hash: str | None,
+    schema_name: str | None,
+    schema_version: str | None,
+    error_type: ErrorType,
+    error_message: str,
+    engine: Engine,
+) -> None:
+    """Record an early-stage pipeline failure in quarantine and pipeline_runs.
+
+    Called by the orchestrator when ingestion, routing, or extraction raises
+    before a TransformResult exists. Writes one quarantine row carrying the
+    structured error and one pipeline_runs row with outcome 'failed', in a
+    single transaction.
+    """
+    now = datetime.now(tz=UTC)
+
+    with engine.begin() as conn:
+        conn.execute(
+            quarantine.insert().values(
+                id=uuid4(),
+                document_id=document_id,
+                content_hash=content_hash,
+                schema_name=schema_name,
+                schema_version=schema_version,
+                raw_llm_response=None,
+                violations=None,
+                confidence_score=None,
+                error_type=str(error_type),
+                error_message=error_message,
+                quarantined_at=now,
+            )
+        )
+        conn.execute(
+            pipeline_runs.insert().values(
+                id=uuid4(),
+                document_id=document_id,
+                content_hash=content_hash,
+                schema_name=schema_name,
+                schema_version=schema_version,
+                prompt_name=None,
+                prompt_version=None,
+                provider=None,
+                model_used=None,
+                stop_reason=None,
+                input_tokens=None,
+                output_tokens=None,
+                transform_latency_ms=None,
+                confidence_score=None,
+                outcome="failed",
+                ran_at=now,
+            )
+        )

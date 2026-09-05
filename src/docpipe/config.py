@@ -7,7 +7,6 @@ from typing import Literal
 from pydantic import Field, PostgresDsn, RedisDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 LLMProvider = Literal["anthropic", "openai", "gemini", "ollama"]
 
 

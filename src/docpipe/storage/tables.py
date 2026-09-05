@@ -72,5 +72,9 @@ quarantine = Table(
     C("raw_llm_response", Text),
     C("violations", JSONB),
     C("confidence_score", Float),
+    # Set for early-stage failures (ingestion / routing / extraction) that have
+    # no TransformResult; null for validation-driven quarantine.
+    C("error_type", String(32)),
+    C("error_message", Text),
     C("quarantined_at", DateTime(timezone=True), nullable=False),
 )

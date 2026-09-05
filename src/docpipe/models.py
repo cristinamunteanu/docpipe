@@ -45,6 +45,15 @@ class ErrorType(StrEnum):
     LOW_CONFIDENCE = "low_confidence"
 
 
+class PipelineStatus(StrEnum):
+    """Terminal status of a full pipeline run for a single document."""
+
+    STORED = "stored"
+    QUARANTINED = "quarantined"
+    DUPLICATE = "duplicate"
+    FAILED = "failed"
+
+
 # ---------------------------------------------------------------------------
 # Layer errors
 # ---------------------------------------------------------------------------
@@ -206,3 +215,15 @@ class ValidationReport(BaseModel):
         """A report passes only when there are no violations."""
         self.passed = len(self.violations) == 0
         return self
+
+
+class PipelineOutcome(BaseModel):
+    """Orchestrator output — the terminal result of running one document through the pipeline."""
+
+    model_config = ConfigDict(strict=True, frozen=True)
+
+    document_id: UUID
+    status: PipelineStatus
+    content_hash: str | None = None
+    error_type: ErrorType | None = None
+    error_message: str | None = None

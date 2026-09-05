@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from docpipe.config import Settings, LLMSettings, DatabaseSettings, RedisSettings, PipelineSettings
+from docpipe.config import DatabaseSettings, LLMSettings, PipelineSettings, RedisSettings, Settings
 
 
 @pytest.fixture(scope="session")
