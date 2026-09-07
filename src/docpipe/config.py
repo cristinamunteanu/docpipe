@@ -13,8 +13,8 @@ LLMProvider = Literal["anthropic", "openai", "gemini", "ollama"]
 class LLMSettings(BaseSettings):
     """LLM provider selection and tuning knobs."""
 
-    provider: LLMProvider = "anthropic"
-    model: str = "claude-opus-4-8"
+    provider: LLMProvider = "openai"
+    model: str = "gpt-4o-mini"
     max_retries: int = 5
     timeout_seconds: int = 120
     base_url: str | None = None
