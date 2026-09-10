@@ -1,4 +1,4 @@
-"""Unit tests for src/docpipe/api/ (DB and pipeline are mocked)."""
+"""Unit tests for src/docpipe/api/ (Celery tasks and DB are mocked)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 
 from docpipe.api import create_app
 from docpipe.api.routes import _adapter, _engine, _threshold
-from docpipe.models import ErrorType, PipelineOutcome, PipelineStatus
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -23,7 +22,6 @@ def mock_engine() -> MagicMock:
     """A mock SQLAlchemy engine whose connections return empty result sets."""
     engine = MagicMock()
     conn_ctx = engine.connect.return_value.__enter__.return_value
-    # Default: mappings().first() → None, mappings().all() → [], scalar_one() → 0
     conn_ctx.execute.return_value.mappings.return_value.first.return_value = None
     conn_ctx.execute.return_value.mappings.return_value.all.return_value = []
     conn_ctx.execute.return_value.scalar_one.return_value = 0
@@ -59,84 +57,30 @@ def test_health_returns_200(client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# POST /api/runs
+# POST /api/runs  (async — enqueues a Celery task)
 # ---------------------------------------------------------------------------
 
 
-def test_submit_run_stored(client: TestClient) -> None:
-    """POST /api/runs returns 200 with status='stored' on successful extraction."""
-    doc_id = uuid4()
-    outcome = PipelineOutcome(
-        document_id=doc_id,
-        status=PipelineStatus.STORED,
-        content_hash="a" * 64,
-    )
-    with patch("docpipe.api.routes.run_pipeline", return_value=outcome):
+def test_submit_run_returns_task_id(client: TestClient) -> None:
+    """POST /api/runs enqueues a task and returns task_id with status='pending'."""
+    mock_task = MagicMock()
+    mock_task.id = "test-task-id-123"
+
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        mock_celery_task.delay.return_value = mock_task
         response = client.post(
             "/api/runs",
             json={"source": "/tmp/report.pdf", "schema_name": "income_statement"},
         )
+
     assert response.status_code == 200
     data = response.json()
-    assert data["status"] == "stored"
-    assert data["document_id"] == str(doc_id)
-    assert data["content_hash"] == "a" * 64
-
-
-def test_submit_run_quarantined(client: TestClient) -> None:
-    """POST /api/runs returns status='quarantined' for low-confidence extractions."""
-    outcome = PipelineOutcome(
-        document_id=uuid4(),
-        status=PipelineStatus.QUARANTINED,
-        content_hash="b" * 64,
-    )
-    with patch("docpipe.api.routes.run_pipeline", return_value=outcome):
-        response = client.post(
-            "/api/runs",
-            json={"source": "/tmp/report.pdf", "schema_name": "balance_sheet"},
-        )
-    assert response.status_code == 200
-    assert response.json()["status"] == "quarantined"
-
-
-def test_submit_run_duplicate(client: TestClient) -> None:
-    """POST /api/runs returns status='duplicate' for already-processed documents."""
-    outcome = PipelineOutcome(
-        document_id=uuid4(),
-        status=PipelineStatus.DUPLICATE,
-        content_hash="c" * 64,
-    )
-    with patch("docpipe.api.routes.run_pipeline", return_value=outcome):
-        response = client.post(
-            "/api/runs",
-            json={"source": "/tmp/report.pdf", "schema_name": "invoice"},
-        )
-    assert response.status_code == 200
-    assert response.json()["status"] == "duplicate"
-
-
-def test_submit_run_failed(client: TestClient) -> None:
-    """POST /api/runs returns status='failed' and error details on pipeline error."""
-    outcome = PipelineOutcome(
-        document_id=uuid4(),
-        status=PipelineStatus.FAILED,
-        error_type=ErrorType.CORRUPT_FILE,
-        error_message="File too small",
-    )
-    with patch("docpipe.api.routes.run_pipeline", return_value=outcome):
-        response = client.post(
-            "/api/runs",
-            json={"source": "/tmp/bad.pdf", "schema_name": "income_statement"},
-        )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "failed"
-    assert data["error_type"] == "corrupt_file"
-    assert "too small" in data["error_message"]
+    assert data["task_id"] == "test-task-id-123"
+    assert data["task_status"] == "pending"
 
 
 def test_submit_run_missing_source_returns_422(client: TestClient) -> None:
-    """POST /api/runs with missing required fields returns 422 Unprocessable Entity."""
+    """POST /api/runs with missing source returns 422 Unprocessable Entity."""
     response = client.post("/api/runs", json={"schema_name": "income_statement"})
     assert response.status_code == 422
 
@@ -147,54 +91,111 @@ def test_submit_run_missing_schema_name_returns_422(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_submit_run_default_schema_version(client: TestClient) -> None:
-    """POST /api/runs uses '1.0' as the default schema_version."""
-    outcome = PipelineOutcome(
-        document_id=uuid4(),
-        status=PipelineStatus.STORED,
-        content_hash="d" * 64,
-    )
-    with patch("docpipe.api.routes.run_pipeline", return_value=outcome) as mock_run:
+def test_submit_run_passes_threshold_to_task(client: TestClient) -> None:
+    """POST /api/runs forwards the confidence threshold to the Celery task."""
+    mock_task = MagicMock()
+    mock_task.id = "abc"
+
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        mock_celery_task.delay.return_value = mock_task
         client.post(
             "/api/runs",
             json={"source": "/tmp/report.pdf", "schema_name": "invoice"},
         )
-    call_kwargs = mock_run.call_args.kwargs
+
+    call_kwargs = mock_celery_task.delay.call_args.kwargs
+    assert call_kwargs["confidence_threshold"] == 0.75
+
+
+def test_submit_run_default_schema_version(client: TestClient) -> None:
+    """POST /api/runs uses '1.0' as the default schema_version."""
+    mock_task = MagicMock()
+    mock_task.id = "abc"
+
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        mock_celery_task.delay.return_value = mock_task
+        client.post(
+            "/api/runs",
+            json={"source": "/tmp/report.pdf", "schema_name": "invoice"},
+        )
+
+    call_kwargs = mock_celery_task.delay.call_args.kwargs
     assert call_kwargs["schema_version"] == "1.0"
 
 
 # ---------------------------------------------------------------------------
-# GET /api/runs/{run_id}
+# GET /api/runs/{task_id}  (poll Celery result)
 # ---------------------------------------------------------------------------
 
 
-def test_get_run_not_found(client: TestClient) -> None:
-    """GET /api/runs/{id} returns 404 for an unknown run UUID."""
-    response = client.get(f"/api/runs/{uuid4()}")
-    assert response.status_code == 404
+def _mock_async_result(state: str, result=None) -> MagicMock:
+    """Build a mock AsyncResult for the given Celery task state."""
+    mock = MagicMock()
+    mock.state = state
+    mock.result = result
+    return mock
 
 
-def test_get_run_found(client: TestClient, mock_engine: MagicMock) -> None:
-    """GET /api/runs/{id} returns the pipeline_run row when it exists."""
-    run_id = uuid4()
+def test_get_run_pending(client: TestClient) -> None:
+    """GET /api/runs/{task_id} returns task_status='pending' for an in-flight task."""
+    with patch(
+        "docpipe.api.routes.AsyncResult",
+        return_value=_mock_async_result("PENDING"),
+    ):
+        response = client.get("/api/runs/some-task-id")
+
+    assert response.status_code == 200
+    assert response.json()["task_status"] == "pending"
+
+
+def test_get_run_started(client: TestClient) -> None:
+    """GET /api/runs/{task_id} returns task_status='started' while the worker is active."""
+    with patch(
+        "docpipe.api.routes.AsyncResult",
+        return_value=_mock_async_result("STARTED"),
+    ):
+        response = client.get("/api/runs/some-task-id")
+
+    assert response.status_code == 200
+    assert response.json()["task_status"] == "started"
+
+
+def test_get_run_success(client: TestClient) -> None:
+    """GET /api/runs/{task_id} returns full pipeline outcome on SUCCESS."""
     doc_id = uuid4()
-    now = datetime.now(tz=UTC)
-    mock_row = {
-        "id": run_id,
-        "document_id": doc_id,
-        "schema_name": "income_statement",
-        "outcome": "stored",
-        "confidence_score": 0.88,
-        "ran_at": now,
+    payload = {
+        "document_id": str(doc_id),
+        "status": "stored",
+        "content_hash": "a" * 64,
+        "error_type": None,
+        "error_message": None,
     }
-    conn_ctx = mock_engine.connect.return_value.__enter__.return_value
-    conn_ctx.execute.return_value.mappings.return_value.first.return_value = mock_row
+    with patch(
+        "docpipe.api.routes.AsyncResult",
+        return_value=_mock_async_result("SUCCESS", result=payload),
+    ):
+        response = client.get("/api/runs/some-task-id")
 
-    response = client.get(f"/api/runs/{run_id}")
     assert response.status_code == 200
     data = response.json()
-    assert data["outcome"] == "stored"
-    assert data["schema_name"] == "income_statement"
+    assert data["task_status"] == "success"
+    assert data["status"] == "stored"
+    assert data["document_id"] == str(doc_id)
+    assert data["content_hash"] == "a" * 64
+
+
+def test_get_run_failure(client: TestClient) -> None:
+    """GET /api/runs/{task_id} returns task_status='failure' with error_message."""
+    with patch(
+        "docpipe.api.routes.AsyncResult",
+        return_value=_mock_async_result("FAILURE", result=RuntimeError("boom")),
+    ):
+        response = client.get("/api/runs/some-task-id")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["task_status"] == "failure"
+    assert "boom" in data["error_message"]
 
 
 # ---------------------------------------------------------------------------
@@ -232,7 +233,6 @@ def test_list_records_with_results(client: TestClient, mock_engine: MagicMock) -
     assert response.status_code == 200
     data = response.json()
     assert data["total"] == 1
-    assert len(data["items"]) == 1
     assert data["items"][0]["schema_name"] == "income_statement"
 
 

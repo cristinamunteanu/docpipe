@@ -17,10 +17,19 @@ class RunRequest(BaseModel):
 
 
 class RunResponse(BaseModel):
-    """Response from POST /api/runs and GET /api/runs/{run_id}."""
+    """Response from POST /api/runs — task enqueued, not yet complete."""
 
-    document_id: UUID
-    status: str
+    task_id: str
+    task_status: str = "pending"
+
+
+class TaskResultResponse(BaseModel):
+    """Response from GET /api/runs/{task_id} once a task has completed."""
+
+    task_id: str
+    task_status: str           # pending | started | success | failure
+    document_id: UUID | None = None
+    status: str | None = None  # stored | quarantined | duplicate | failed
     content_hash: str | None = None
     error_type: str | None = None
     error_message: str | None = None

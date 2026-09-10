@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from celery.result import AsyncResult
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
@@ -15,10 +16,11 @@ from docpipe.api.schemas import (
     RecordItem,
     RunRequest,
     RunResponse,
+    TaskResultResponse,
 )
 from docpipe.llm.base import LLMAdapter
-from docpipe.pipeline import run_pipeline
 from docpipe.storage.tables import financial_records, pipeline_runs, quarantine
+from docpipe.tasks import run_pipeline_task
 
 router = APIRouter(prefix="/api")
 
@@ -62,45 +64,83 @@ def health() -> dict:
 @router.post("/runs", response_model=RunResponse)
 def submit_run(
     body: RunRequest,
-    engine: Engine = Depends(_engine),
-    adapter: LLMAdapter = Depends(_adapter),
     threshold: float = Depends(_threshold),
 ) -> RunResponse:
-    """Run the full pipeline on one document and return the outcome.
+    """Enqueue a pipeline run for one document and return the Celery task ID.
 
-    Blocks until all stages complete. The result is stored in financial_records
-    or quarantine depending on validation outcome and confidence score.
+    The response is immediate — poll GET /api/runs/{task_id} to check progress.
     """
-    outcome = run_pipeline(
+    task = run_pipeline_task.delay(
         body.source,
         schema_name=body.schema_name,
         schema_version=body.schema_version,
-        engine=engine,
-        adapter=adapter,
         confidence_threshold=threshold,
     )
-    return RunResponse(
-        document_id=outcome.document_id,
-        status=outcome.status.value,
-        content_hash=outcome.content_hash,
-        error_type=outcome.error_type.value if outcome.error_type else None,
-        error_message=outcome.error_message,
+    return RunResponse(task_id=task.id, task_status="pending")
+
+
+@router.get("/runs/{task_id}", response_model=TaskResultResponse)
+def get_run(task_id: str) -> TaskResultResponse:
+    """Poll the status of an enqueued pipeline run.
+
+    While the task is running returns task_status='pending' or 'started'.
+    Once complete returns task_status='success' or 'failure' with the full
+    pipeline outcome fields populated.
+    """
+    result = AsyncResult(task_id, app=run_pipeline_task.app)
+    state = result.state.lower()  # PENDING → pending, SUCCESS → success, etc.
+
+    if state in ("pending", "started", "retry"):
+        return TaskResultResponse(task_id=task_id, task_status=state)
+
+    if state == "failure":
+        return TaskResultResponse(
+            task_id=task_id,
+            task_status="failure",
+            error_message=str(result.result),
+        )
+
+    # SUCCESS — result is the dict returned by run_pipeline_task
+    payload: dict = result.result
+    doc_id = payload.get("document_id")
+    return TaskResultResponse(
+        task_id=task_id,
+        task_status="success",
+        document_id=UUID(doc_id) if doc_id else None,
+        status=payload.get("status"),
+        content_hash=payload.get("content_hash"),
+        error_type=payload.get("error_type"),
+        error_message=payload.get("error_message"),
     )
 
 
-@router.get("/runs/{run_id}", response_model=PipelineRunItem)
-def get_run(
-    run_id: UUID,
+@router.get("/runs/{task_id}/pipeline-run", response_model=PipelineRunItem)
+def get_pipeline_run_record(
+    task_id: str,
     engine: Engine = Depends(_engine),
 ) -> PipelineRunItem:
-    """Fetch a single pipeline_runs row by its UUID."""
+    """Fetch the pipeline_runs DB row associated with a completed task.
+
+    Returns 404 if the task is still running or if no DB row was written.
+    """
+    result = AsyncResult(task_id, app=run_pipeline_task.app)
+    if result.state != "SUCCESS":
+        raise HTTPException(status_code=404, detail="Task not yet complete")
+
+    payload: dict = result.result
+    doc_id = payload.get("document_id")
+    if not doc_id:
+        raise HTTPException(status_code=404, detail="No document_id in task result")
+
     with engine.connect() as conn:
         row = conn.execute(
-            select(pipeline_runs).where(pipeline_runs.c.id == run_id)
+            select(pipeline_runs).where(
+                pipeline_runs.c.document_id == UUID(doc_id)
+            )
         ).mappings().first()
 
     if row is None:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+        raise HTTPException(status_code=404, detail="pipeline_runs row not found")
 
     return PipelineRunItem(
         id=row["id"],
