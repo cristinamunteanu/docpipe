@@ -12,6 +12,7 @@ celery_app = Celery(
     "docpipe",
     broker=str(_settings.redis.url),
     backend=str(_settings.redis.url),
+    include=["docpipe.tasks"],  # explicitly import tasks so worker registers them
 )
 
 celery_app.conf.update(
