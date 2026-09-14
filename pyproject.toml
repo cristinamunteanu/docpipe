@@ -75,6 +75,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/docpipe/api/routes.py" = ["B008"]  # FastAPI Depends() in signatures is idiomatic
+"src/docpipe/ui/__init__.py" = ["B008"]  # FastAPI Depends() in signatures is idiomatic
 
 [tool.mypy]
 python_version = "3.11"

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Quarantine Review{% endblock %}
+
+{% block content %}
+<h1>Quarantine Review
+  <span class="badge badge-warn">{{ total }} record{{ 's' if total != 1 else '' }}</span>
+</h1>
+
+{% if rows %}
+<table>
+  <thead>
+    <tr>
+      <th>Schema</th>
+      <th>Document</th>
+      <th>Confidence</th>
+      <th>Reason</th>
+      <th>Quarantined</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td>
+        <span class="badge badge-info">{{ row.schema_name or '—' }}</span>
+        <div class="meta">v{{ row.schema_version or '—' }}</div>
+      </td>
+      <td>
+        <span class="hash">{{ row.content_hash[:16] if row.content_hash else '—' }}…</span>
+        <div class="meta">{{ row.document_id }}</div>
+      </td>
+      <td>
+        {% if row.confidence_score is not none %}
+          {% set pct = (row.confidence_score * 100) | int %}
+          <span class="badge {{ 'badge-ok' if pct >= 70 else ('badge-warn' if pct >= 40 else 'badge-err') }}">
+            {{ pct }}%
+          </span>
+        {% else %}
+          <span class="badge badge-err">—</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if row.error_type %}
+          <span class="badge badge-err">{{ row.error_type }}</span>
+          {% if row.error_message %}
+            <div class="meta">{{ row.error_message[:80] }}</div>
+          {% endif %}
+        {% elif row.violations %}
+          <span class="badge badge-warn">
+            {{ row.violations | length }} violation{{ 's' if row.violations | length != 1 else '' }}
+          </span>
+          {% for v in row.violations[:2] %}
+            <div class="meta">{{ v.get('rule', '') }}: {{ v.get('message', '')[:60] }}</div>
+          {% endfor %}
+        {% else %}
+          <span class="badge badge-warn">low confidence</span>
+        {% endif %}
+        {% if row.raw_llm_response %}
+          <details>
+            <summary>Show extracted data</summary>
+            <pre>{{ row.raw_llm_response[:2000] }}</pre>
+          </details>
+        {% endif %}
+      </td>
+      <td class="meta">
+        {{ row.quarantined_at.strftime('%Y-%m-%d %H:%M') if row.quarantined_at else '—' }}
+      </td>
+      <td>
+        {% if not row.error_type %}
+        <form method="post" action="/review/{{ row.id }}/approve">
+          <button class="btn btn-approve" type="submit"
+                  onclick="return confirm('Approve and move to financial_records?')">
+            ✓ Approve
+          </button>
+        </form>
+        {% endif %}
+        <form method="post" action="/review/{{ row.id }}/discard">
+          <button class="btn btn-discard" type="submit"
+                  onclick="return confirm('Permanently discard this record?')">
+            ✗ Discard
+          </button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if total > limit %}
+<p class="pager">
+  Showing {{ rows | length }} of {{ total }}.
+  {% if offset > 0 %}
+    <a href="/review?offset={{ [offset - limit, 0] | max }}">← Previous</a>
+  {% endif %}
+  {% if offset + limit < total %}
+    <a href="/review?offset={{ offset + limit }}">Next →</a>
+  {% endif %}
+</p>
+{% endif %}
+
+{% else %}
+<div class="empty">
+  <p>🎉 No records in quarantine.</p>
+</div>
+{% endif %}
+{% endblock %}

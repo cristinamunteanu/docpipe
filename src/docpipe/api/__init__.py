@@ -14,6 +14,7 @@ from sqlalchemy import create_engine
 from docpipe.api.routes import router
 from docpipe.config import get_settings
 from docpipe.pipeline import build_adapter
+from docpipe.ui import router as review_router
 
 limiter = Limiter(key_func=get_remote_address, default_limits=["60/minute"])
 
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
     app.include_router(router)
+    app.include_router(review_router)
     return app
 
 

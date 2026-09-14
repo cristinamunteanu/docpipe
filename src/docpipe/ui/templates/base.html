@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}docpipe{% endblock %} — Review</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #222; }
+    nav {
+      background: #1a1a2e; color: #fff; padding: 0.75rem 1.5rem;
+      display: flex; align-items: center; gap: 1rem;
+    }
+    nav .brand { font-weight: 700; font-size: 1.1rem; color: #fff; margin-right: auto; }
+    nav a { color: #a8d8ea; text-decoration: none; font-size: 0.9rem; }
+    nav a:hover { text-decoration: underline; }
+    main { max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.4rem; margin-bottom: 1rem; }
+    .badge {
+      display: inline-block; padding: 0.2em 0.6em; border-radius: 4px;
+      font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+    }
+    .badge-warn { background: #fff3cd; color: #856404; }
+    .badge-err  { background: #f8d7da; color: #842029; }
+    .badge-ok   { background: #d1e7dd; color: #0f5132; }
+    .badge-info { background: #cfe2ff; color: #084298; }
+    table {
+      width: 100%; border-collapse: collapse; background: #fff;
+      border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.1);
+    }
+    th {
+      background: #1a1a2e; color: #fff; text-align: left;
+      padding: 0.65rem 1rem; font-size: 0.8rem;
+      text-transform: uppercase; letter-spacing: .05em;
+    }
+    td { padding: 0.65rem 1rem; border-bottom: 1px solid #eee; vertical-align: top; font-size: 0.88rem; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f0f4ff; }
+    .btn {
+      display: inline-block; padding: 0.3rem 0.8rem; border-radius: 4px;
+      font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      border: none; text-decoration: none; margin-right: 0.3rem;
+    }
+    .btn-approve { background: #198754; color: #fff; }
+    .btn-approve:hover { background: #146c43; }
+    .btn-discard { background: #dc3545; color: #fff; }
+    .btn-discard:hover { background: #b02a37; }
+    form { display: inline; }
+    details summary { cursor: pointer; color: #0d6efd; font-size: 0.8rem; margin-top: 0.3rem; }
+    details pre {
+      background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px;
+      padding: 0.75rem; font-size: 0.75rem; overflow-x: auto;
+      max-height: 260px; overflow-y: auto; margin-top: 0.4rem;
+    }
+    .empty { text-align: center; padding: 3rem; color: #888; }
+    .flash { padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; font-size: 0.9rem; }
+    .flash-ok  { background: #d1e7dd; color: #0f5132; }
+    .flash-err { background: #f8d7da; color: #842029; }
+    .meta { font-size: 0.75rem; color: #666; }
+    .hash { font-family: monospace; font-size: 0.8rem; }
+    .pager { margin-top: 1rem; font-size: 0.85rem; color: #666; }
+    .pager a { color: #0d6efd; }
+  </style>
+</head>
+<body>
+<nav>
+  <span class="brand">docpipe</span>
+  <a href="/review">Quarantine</a>
+  <a href="/api/records">Records API</a>
+  <a href="/docs">API Docs</a>
+</nav>
+<main>
+  {% if flash %}
+    <div class="flash {{ 'flash-ok' if flash_type == 'ok' else 'flash-err' }}">{{ flash }}</div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>
