@@ -52,18 +52,28 @@ def integration_settings() -> Settings:
 @pytest.fixture(scope="session")
 def pg_engine(integration_settings: Settings) -> Engine:
     """Session-scoped engine connected to the integration test DB with migrations applied."""
+    import logging
+
     from alembic import command
     from alembic.config import Config
 
     engine = create_engine(str(integration_settings.db.url), pool_size=2, max_overflow=0)
 
-    # Apply all migrations to the test database
-    alembic_cfg = Config("alembic.ini")
-    alembic_cfg.set_main_option("sqlalchemy.url", str(integration_settings.db.url))
-    # Suppress alembic output during tests
-    import logging
-    logging.getLogger("alembic").setLevel(logging.WARNING)
-    command.upgrade(alembic_cfg, "head")
+    # alembic/env.py calls get_settings() which reads DB__URL from the environment,
+    # overriding any URL set on the Config object. Set the env var temporarily so
+    # migrations run against the test DB, not the main one.
+    test_db_url = str(integration_settings.db.url)
+    prev = os.environ.get("DB__URL")
+    os.environ["DB__URL"] = test_db_url
+    try:
+        alembic_cfg = Config("alembic.ini")
+        logging.getLogger("alembic").setLevel(logging.WARNING)
+        command.upgrade(alembic_cfg, "head")
+    finally:
+        if prev is None:
+            os.environ.pop("DB__URL", None)
+        else:
+            os.environ["DB__URL"] = prev
 
     yield engine
     engine.dispose()
