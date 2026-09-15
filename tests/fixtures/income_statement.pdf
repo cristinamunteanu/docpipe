@@ -1,0 +1,80 @@
+%PDF-1.4
+1 0 obj
+<</Type /Catalog /Pages 2 0 R>>
+endobj
+2 0 obj
+<</Type /Pages /Kids [3 0 R] /Count 1>>
+endobj
+3 0 obj
+<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]
+  /Contents 4 0 R
+  /Resources <</Font <</F1 5 0 R>>>>>>
+endobj
+4 0 obj
+<</Length 1186>>
+stream
+BT
+/F1 14 Tf
+50 750 Td
+(ACME Corporation) Tj
+0 -22 Td
+/F1 12 Tf
+(Consolidated Income Statement) Tj
+0 -20 Td
+(Fiscal Year Ended December 31, 2024) Tj
+0 -35 Td
+(REVENUE) Tj
+0 -18 Td
+(  Product Sales                        $8,500,000) Tj
+0 -18 Td
+(  Service Revenue                      $1,500,000) Tj
+0 -18 Td
+(  Total Revenue                       $10,000,000) Tj
+0 -30 Td
+(COST OF GOODS SOLD                     $6,000,000) Tj
+0 -20 Td
+(GROSS PROFIT                           $4,000,000) Tj
+0 -30 Td
+(OPERATING EXPENSES) Tj
+0 -18 Td
+(  Selling and Marketing                  $800,000) Tj
+0 -18 Td
+(  General and Administrative             $700,000) Tj
+0 -18 Td
+(  Research and Development               $500,000) Tj
+0 -18 Td
+(  Total Operating Expenses             $2,000,000) Tj
+0 -30 Td
+(OPERATING INCOME (EBIT)                $2,000,000) Tj
+0 -20 Td
+(Interest Expense                         $100,000) Tj
+0 -20 Td
+(INCOME BEFORE TAX                      $1,900,000) Tj
+0 -20 Td
+(Income Tax Expense (21%)                 $399,000) Tj
+0 -25 Td
+/F1 14 Tf
+(NET INCOME                             $1,501,000) Tj
+0 -30 Td
+/F1 11 Tf
+(Basic EPS: $3.75  |  Shares Outstanding: 400,000) Tj
+ET
+
+endstream
+endobj
+5 0 obj
+<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000056 00000 n 
+0000000111 00000 n 
+0000000235 00000 n 
+0000001471 00000 n 
+trailer
+<</Size 6 /Root 1 0 R>>
+startxref
+1539
+%%EOF
