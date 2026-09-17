@@ -61,6 +61,30 @@ Rules:
 If the document does not show a line total, compute it as quantity × unit_price.\
 """
 
+_BALANCE_SHEET_TEMPLATE = """\
+You are a financial document parser. Schema: {schema_name}.
+
+The user will send you a balance sheet as plain text.
+Read it and fill in the JSON template below with values from the document.
+Return ONLY the completed JSON object — same keys, same structure, no extra keys, \
+no markdown, no explanation.
+
+JSON template (null = not found in document):
+{schema_json}
+
+Rules:
+- Monetary values must be plain numbers (e.g. 5000000 not "$5,000,000").
+- Dates must be ISO-8601 (YYYY-MM-DD) or null.
+- Do not invent values. Extract only what the document explicitly states.
+- If multiple time periods appear side by side, extract values from the most \
+recent (leftmost) column only.
+- Allowance for doubtful accounts is a contra-asset: subtract it from \
+accounts_receivable, do not include it as a separate line.
+- For other_current_assets: compute as \
+total_current_assets − cash_and_equivalents − accounts_receivable − inventory \
+rather than summing individual sub-account lines.\
+"""
+
 _PROMPTS: dict[tuple[str, str], PromptRecord] = {
     ("income_statement_extraction", "1.0"): PromptRecord(
         name="income_statement_extraction",
@@ -70,7 +94,7 @@ _PROMPTS: dict[tuple[str, str], PromptRecord] = {
     ("balance_sheet_extraction", "1.0"): PromptRecord(
         name="balance_sheet_extraction",
         version="1.0",
-        template=_BASE_TEMPLATE,
+        template=_BALANCE_SHEET_TEMPLATE,
     ),
     ("invoice_extraction", "1.0"): PromptRecord(
         name="invoice_extraction",

@@ -87,6 +87,35 @@ def check_balance_sheet(model: BalanceSheet) -> list[Violation]:
                 )
             )
 
+    # Cross-field: current asset components must sum to total_current_assets.
+    if all(
+        v is not None
+        for v in [
+            model.total_current_assets,
+            model.cash_and_equivalents,
+            model.accounts_receivable,
+            model.inventory,
+            model.other_current_assets,
+        ]
+    ):
+        subtotal = (
+            model.cash_and_equivalents  # type: ignore[operator]
+            + model.accounts_receivable
+            + model.inventory
+            + model.other_current_assets
+        )
+        if not _approx_equal(subtotal, model.total_current_assets):  # type: ignore[arg-type]
+            violations.append(
+                Violation(
+                    field="other_current_assets",
+                    rule="current_assets_equation",
+                    message=(
+                        f"cash + AR + inventory + other_current ({subtotal:.2f}) "
+                        f"does not equal total_current_assets ({model.total_current_assets})"
+                    ),
+                )
+            )
+
     # Presence: total_assets is the minimum meaningful field.
     if model.total_assets is None:
         violations.append(
