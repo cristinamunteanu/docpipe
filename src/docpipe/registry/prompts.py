@@ -42,6 +42,25 @@ Rules:
 - Do not invent values. Extract only what the document explicitly states.\
 """
 
+_INVOICE_TEMPLATE = """\
+You are a financial document parser. Schema: {schema_name}.
+
+The user will send you an invoice as plain text.
+Read it and fill in the JSON template below with values from the document.
+Return ONLY the completed JSON object — same keys, same structure, no extra keys, \
+no markdown, no explanation.
+
+JSON template (null = not found in document):
+{schema_json}
+
+Rules:
+- Monetary values must be plain numbers (e.g. 5000000 not "$5,000,000").
+- Dates must be ISO-8601 (YYYY-MM-DD) or null.
+- Do not invent values. Extract only what the document explicitly states.
+- For each line item extract the total amount as stated in the document. \
+If the document does not show a line total, compute it as quantity × unit_price.\
+"""
+
 _PROMPTS: dict[tuple[str, str], PromptRecord] = {
     ("income_statement_extraction", "1.0"): PromptRecord(
         name="income_statement_extraction",
@@ -56,7 +75,7 @@ _PROMPTS: dict[tuple[str, str], PromptRecord] = {
     ("invoice_extraction", "1.0"): PromptRecord(
         name="invoice_extraction",
         version="1.0",
-        template=_BASE_TEMPLATE,
+        template=_INVOICE_TEMPLATE,
     ),
 }
 

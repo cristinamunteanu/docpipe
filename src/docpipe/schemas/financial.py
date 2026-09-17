@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # ---------------------------------------------------------------------------
 # IncomeStatement
@@ -72,6 +72,7 @@ class BalanceSheet(BaseModel):
 
     # Assets
     cash_and_equivalents: float | None = None
+    restricted_cash: float | None = None  # cash restricted from general use
     accounts_receivable: float | None = None
     inventory: float | None = None
     other_current_assets: float | None = None
@@ -93,11 +94,13 @@ class BalanceSheet(BaseModel):
     # Equity
     common_stock: float | None = None
     retained_earnings: float | None = None
+    accumulated_other_comprehensive_income: float | None = None  # AOCI; negative = loss
     other_equity: float | None = None
     total_equity: float | None = None
 
     @field_validator(
         "cash_and_equivalents",
+        "restricted_cash",
         "accounts_receivable",
         "inventory",
         "total_current_assets",
@@ -127,6 +130,13 @@ class InvoiceLineItem(BaseModel):
     quantity: float | None = None
     unit_price: float | None = None
     total: float | None = None
+
+    @model_validator(mode="after")
+    def compute_total_if_missing(self) -> "InvoiceLineItem":
+        """Derive total from quantity × unit_price when the LLM omits it."""
+        if self.total is None and self.quantity is not None and self.unit_price is not None:
+            self.total = round(self.quantity * self.unit_price, 2)
+        return self
 
 
 class Invoice(BaseModel):
