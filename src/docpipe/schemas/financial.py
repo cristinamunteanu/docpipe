@@ -144,6 +144,16 @@ class BalanceSheet(BaseModel):
 # Invoice
 # ---------------------------------------------------------------------------
 
+# Maps LLM payment-status synonyms to the canonical Literal values.
+_PAYMENT_STATUS_MAP: dict[str, str] = {
+    "paid": "paid", "settled": "paid", "cleared": "paid",
+    "complete": "paid", "completed": "paid", "closed": "paid",
+    "pending": "pending", "outstanding": "pending", "unpaid": "pending",
+    "open": "pending", "issued": "pending", "sent": "pending",
+    "overdue": "overdue", "past due": "overdue", "pastdue": "overdue",
+    "late": "overdue", "delinquent": "overdue",
+}
+
 
 class InvoiceLineItem(BaseModel):
     """A single line on an invoice."""
@@ -184,6 +194,16 @@ class Invoice(BaseModel):
 
     payment_status: Literal["paid", "pending", "overdue"] | None = None
     payment_terms: str | None = None
+
+    @field_validator("payment_status", mode="before")
+    @classmethod
+    def normalise_payment_status(cls, v: object) -> object:
+        """Map LLM synonyms to the canonical paid/pending/overdue literals."""
+        if isinstance(v, str):
+            normalised = _PAYMENT_STATUS_MAP.get(v.lower().strip())
+            if normalised is not None:
+                return normalised
+        return v
 
     @field_validator("subtotal", "tax_amount", "total_amount", mode="before")
     @classmethod

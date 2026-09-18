@@ -58,7 +58,10 @@ Rules:
 - Dates must be ISO-8601 (YYYY-MM-DD) or null.
 - Do not invent values. Extract only what the document explicitly states.
 - For each line item extract the total amount as stated in the document. \
-If the document does not show a line total, compute it as quantity × unit_price.\
+If the document does not show a line total, compute it as quantity × unit_price.
+- payment_status must be exactly one of: "paid", "pending", "overdue". \
+Map synonyms: outstanding/unpaid/open → "pending"; \
+settled/cleared/complete → "paid"; past due/late → "overdue".\
 """
 
 _BALANCE_SHEET_TEMPLATE = """\
