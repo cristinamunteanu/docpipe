@@ -43,7 +43,7 @@ def build_adapter(settings: Settings) -> LLMAdapter:
     if provider == "openai":
         from docpipe.llm import OpenAIAdapter
 
-        return OpenAIAdapter(model=settings.llm.model)
+        return OpenAIAdapter(model=settings.llm.model, max_retries=settings.llm.max_retries)
     raise NotImplementedError(
         f"LLM provider '{provider}' is not supported in V1 (only 'openai')"
     )

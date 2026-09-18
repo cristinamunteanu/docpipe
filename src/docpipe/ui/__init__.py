@@ -121,11 +121,16 @@ def review_approve(
                 input_tokens=None,
                 output_tokens=None,
                 confidence_score=row["confidence_score"] or 0.0,
+                human_approved=True,
                 stored_at=now,
             )
             .on_conflict_do_update(
                 constraint="uq_record_key",
-                set_={"stored_at": now, "confidence_score": row["confidence_score"] or 0.0},
+                set_={
+                    "stored_at": now,
+                    "confidence_score": row["confidence_score"] or 0.0,
+                    "human_approved": True,
+                },
             )
         )
         conn.execute(quarantine.delete().where(quarantine.c.id == record_id))

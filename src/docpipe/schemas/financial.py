@@ -115,29 +115,6 @@ class BalanceSheet(BaseModel):
             raise ValueError("value must be >= 0")
         return v
 
-    @model_validator(mode="after")
-    def derive_other_current_assets(self) -> "BalanceSheet":
-        """Compute other_current_assets as total_current_assets residual when absent.
-
-        Derives the value as total_current_assets − cash − AR − inventory so
-        that LLM sub-account misclassification errors do not propagate.
-        Only runs when other_current_assets is missing but all four inputs are present.
-        """
-        if (
-            self.other_current_assets is None
-            and self.total_current_assets is not None
-            and self.cash_and_equivalents is not None
-            and self.accounts_receivable is not None
-            and self.inventory is not None
-        ):
-            self.other_current_assets = round(
-                self.total_current_assets
-                - self.cash_and_equivalents
-                - self.accounts_receivable
-                - self.inventory,
-                2,
-            )
-        return self
 
 
 # ---------------------------------------------------------------------------

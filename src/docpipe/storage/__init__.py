@@ -71,6 +71,7 @@ def store(
                     input_tokens=result.input_tokens,
                     output_tokens=result.output_tokens,
                     confidence_score=report.confidence_score,
+                    human_approved=False,
                     stored_at=now,
                 )
                 .on_conflict_do_update(

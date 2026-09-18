@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from sqlalchemy import Column as C
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Float,
     Integer,
@@ -35,6 +36,7 @@ financial_records = Table(
     C("input_tokens", Integer),
     C("output_tokens", Integer),
     C("confidence_score", Float, nullable=False),
+    C("human_approved", Boolean, nullable=False, server_default="false"),
     C("stored_at", DateTime(timezone=True), nullable=False),
     UniqueConstraint("content_hash", "schema_name", "schema_version", name="uq_record_key"),
 )

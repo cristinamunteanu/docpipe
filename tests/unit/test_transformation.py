@@ -6,6 +6,7 @@ import json
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import openai
 import pytest
 
 from docpipe.llm import LLMAdapter, OpenAIAdapter
@@ -380,3 +381,84 @@ def test_transform_propagates_extraction_error():
     with pytest.raises(ExtractionError) as exc_info:
         transform(extracted, routing, adapter)
     assert exc_info.value.error_type == ErrorType.LLM_REFUSAL
+
+
+# ---------------------------------------------------------------------------
+# Retry logic
+# ---------------------------------------------------------------------------
+
+
+@patch("docpipe.llm.openai_adapter.time.sleep")
+def test_adapter_retries_on_rate_limit_then_succeeds(mock_sleep):
+    """Adapter retries after RateLimitError and returns result on next success."""
+    valid_json = json.dumps({"revenue": 1_000_000})
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = [
+        openai.RateLimitError("rate limited", response=MagicMock(), body={}),
+        _fake_openai_response(valid_json),
+    ]
+
+    adapter = OpenAIAdapter(client=mock_client, max_retries=2)
+    result = adapter.extract(
+        text="text",
+        schema_cls=IncomeStatement,
+        prompt="prompt",
+        document_id=uuid4(),
+        schema_name="income_statement",
+        schema_version="1.0",
+        prompt_name="income_statement_extraction",
+        prompt_version="1.0",
+    )
+
+    assert mock_client.chat.completions.create.call_count == 2
+    assert isinstance(result, TransformResult)
+    assert result.parsed_model.revenue == 1_000_000
+
+
+@patch("docpipe.llm.openai_adapter.time.sleep")
+def test_adapter_raises_transient_failure_after_retry_exhaustion(mock_sleep):
+    """Adapter raises ExtractionError(TRANSIENT_FAILURE) when retry budget is exhausted."""
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = openai.RateLimitError(
+        "rate limited", response=MagicMock(), body={}
+    )
+
+    adapter = OpenAIAdapter(client=mock_client, max_retries=2)
+    with pytest.raises(ExtractionError) as exc_info:
+        adapter.extract(
+            text="text",
+            schema_cls=IncomeStatement,
+            prompt="prompt",
+            document_id=uuid4(),
+            schema_name="income_statement",
+            schema_version="1.0",
+            prompt_name="income_statement_extraction",
+            prompt_version="1.0",
+        )
+
+    assert exc_info.value.error_type == ErrorType.TRANSIENT_FAILURE
+    assert mock_client.chat.completions.create.call_count == 3  # 1 initial + 2 retries
+
+
+def test_adapter_wraps_non_retryable_openai_error():
+    """Non-retryable OpenAI errors (e.g. auth) are wrapped immediately, no retry."""
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = openai.AuthenticationError(
+        "invalid key", response=MagicMock(), body={}
+    )
+
+    adapter = OpenAIAdapter(client=mock_client, max_retries=3)
+    with pytest.raises(ExtractionError) as exc_info:
+        adapter.extract(
+            text="text",
+            schema_cls=IncomeStatement,
+            prompt="prompt",
+            document_id=uuid4(),
+            schema_name="income_statement",
+            schema_version="1.0",
+            prompt_name="income_statement_extraction",
+            prompt_version="1.0",
+        )
+
+    assert exc_info.value.error_type == ErrorType.TRANSIENT_FAILURE
+    assert mock_client.chat.completions.create.call_count == 1  # no retry
