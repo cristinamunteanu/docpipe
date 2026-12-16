@@ -333,3 +333,23 @@ def test_violation_json_roundtrip(field: str, rule: str, message: str):
     original = Violation(field=field, rule=rule, message=message)
     restored = Violation.model_validate_json(original.model_dump_json())
     assert restored == original
+
+
+# ---------------------------------------------------------------------------
+# DatabaseSettings driver pinning (SQLAlchemy 2.1 defaults to psycopg v3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "postgresql://u:p@db:5432/x",
+        "postgres://u:p@db:5432/x",
+        "postgresql+psycopg2://u:p@db:5432/x",
+    ],
+)
+def test_database_url_pins_psycopg2_driver(raw: str) -> None:
+    """Bare postgres URLs are rewritten to use the installed psycopg2 driver."""
+    from docpipe.config import DatabaseSettings
+
+    assert str(DatabaseSettings(url=raw).url) == "postgresql+psycopg2://u:p@db:5432/x"

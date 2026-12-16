@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -10,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from docpipe.api import create_app
-from docpipe.api.routes import _adapter, _engine, _threshold
+from docpipe.api.routes import _adapter, _engine, _pipeline_settings, _threshold
+from docpipe.config import PipelineSettings
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -285,3 +287,113 @@ def test_list_quarantine_with_results(client: TestClient, mock_engine: MagicMock
     data = response.json()
     assert data["total"] == 1
     assert data["items"][0]["schema_name"] == "balance_sheet"
+
+
+# ---------------------------------------------------------------------------
+# POST /api/runs/upload  (multipart upload — stores file, enqueues task)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def upload_client(client: TestClient, tmp_path) -> TestClient:
+    """Client whose upload directory points at a per-test temp dir."""
+    settings = PipelineSettings(upload_dir=str(tmp_path), max_upload_mb=1)
+    client.app.dependency_overrides[_pipeline_settings] = lambda: settings
+    return client
+
+
+def test_upload_stores_file_and_enqueues_task(upload_client: TestClient, tmp_path) -> None:
+    """A valid PDF upload is written to the upload dir and passed to the task."""
+    mock_task = MagicMock()
+    mock_task.id = "upload-task-1"
+
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        mock_celery_task.delay.return_value = mock_task
+        response = upload_client.post(
+            "/api/runs/upload",
+            files={"file": ("report.pdf", b"%PDF-1.4 test", "application/pdf")},
+            data={"schema_name": "income_statement"},
+        )
+
+    assert response.status_code == 202
+    data = response.json()
+    assert data["task_id"] == "upload-task-1"
+    assert data["filename"] == "report.pdf"
+    assert data["size_bytes"] == len(b"%PDF-1.4 test")
+
+    stored_path = mock_celery_task.delay.call_args.args[0]
+    assert stored_path.startswith(str(tmp_path.resolve()))
+    assert stored_path.endswith("_report.pdf")
+    with open(stored_path, "rb") as f:
+        assert f.read() == b"%PDF-1.4 test"
+    kwargs = mock_celery_task.delay.call_args.kwargs
+    assert kwargs["schema_name"] == "income_statement"
+    assert kwargs["schema_version"] == "1.0"
+    assert kwargs["confidence_threshold"] == 0.75
+
+
+def test_upload_sanitises_path_traversal(upload_client: TestClient, tmp_path) -> None:
+    """Directory components in the client filename are discarded."""
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        mock_celery_task.delay.return_value = MagicMock(id="t")
+        response = upload_client.post(
+            "/api/runs/upload",
+            files={"file": ("../../etc/evil.html", b"<html></html>", "text/html")},
+            data={"schema_name": "invoice"},
+        )
+
+    assert response.status_code == 202
+    assert response.json()["filename"] == "evil.html"
+    stored_path = mock_celery_task.delay.call_args.args[0]
+    assert os.path.dirname(stored_path) == str(tmp_path.resolve())
+
+
+def test_upload_rejects_unsupported_type(upload_client: TestClient, tmp_path) -> None:
+    """Non-PDF/HTML files return 415 and nothing is enqueued or stored."""
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        response = upload_client.post(
+            "/api/runs/upload",
+            files={"file": ("notes.txt", b"hello", "text/plain")},
+            data={"schema_name": "invoice"},
+        )
+
+    assert response.status_code == 415
+    mock_celery_task.delay.assert_not_called()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_upload_rejects_oversized_file(upload_client: TestClient, tmp_path) -> None:
+    """Files above max_upload_mb return 413 and the partial file is removed."""
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        response = upload_client.post(
+            "/api/runs/upload",
+            files={"file": ("big.pdf", b"x" * (1024 * 1024 + 1), "application/pdf")},
+            data={"schema_name": "invoice"},
+        )
+
+    assert response.status_code == 413
+    mock_celery_task.delay.assert_not_called()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_upload_rejects_empty_file(upload_client: TestClient, tmp_path) -> None:
+    """An empty upload returns 400 and nothing is stored."""
+    with patch("docpipe.api.routes.run_pipeline_task") as mock_celery_task:
+        response = upload_client.post(
+            "/api/runs/upload",
+            files={"file": ("empty.pdf", b"", "application/pdf")},
+            data={"schema_name": "invoice"},
+        )
+
+    assert response.status_code == 400
+    mock_celery_task.delay.assert_not_called()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_upload_missing_schema_name_returns_422(upload_client: TestClient) -> None:
+    """schema_name is a required form field."""
+    response = upload_client.post(
+        "/api/runs/upload",
+        files={"file": ("report.pdf", b"%PDF", "application/pdf")},
+    )
+    assert response.status_code == 422

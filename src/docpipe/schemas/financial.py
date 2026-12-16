@@ -143,7 +143,7 @@ class InvoiceLineItem(BaseModel):
     total: float | None = None
 
     @model_validator(mode="after")
-    def compute_total_if_missing(self) -> "InvoiceLineItem":
+    def compute_total_if_missing(self) -> InvoiceLineItem:
         """Derive total from quantity × unit_price when the LLM omits it."""
         if self.total is None and self.quantity is not None and self.unit_price is not None:
             self.total = round(self.quantity * self.unit_price, 2)

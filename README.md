@@ -1,5 +1,7 @@
 # docpipe
 
+[![CI](https://github.com/cristinamunteanu/docpipe/actions/workflows/ci.yml/badge.svg)](https://github.com/cristinamunteanu/docpipe/actions/workflows/ci.yml)
+
 LLM-powered ETL pipeline for unstructured financial documents.
 
 Ingests PDFs and HTML pages containing financial statements or invoices, extracts structured data using an LLM, validates the results against business rules, and persists clean records to PostgreSQL. Low-confidence or rule-violating extractions are held in a quarantine queue for human review.
@@ -50,13 +52,41 @@ Supported formats: **PDF** and **HTML**. DOCX and XLSX are recognised but not ye
 | Review UI | FastAPI + Jinja2 templates |
 | Config | `pydantic-settings` (env vars / `.env`) |
 
-## Prerequisites
+## Quick start (Docker, one command)
+
+Requires Docker and an OpenAI API key.
+
+```bash
+git clone https://github.com/cristinamunteanu/docpipe.git
+cd docpipe
+cp .env.example .env          # then set OPENAI_API_KEY in .env
+docker compose up --build
+```
+
+This starts PostgreSQL, Redis, runs the database migrations, then starts the API and the Celery worker.
+
+- Review UI: http://localhost:8000/review
+- API docs: http://localhost:8000/docs
+
+Process one of the bundled sample documents:
+
+```bash
+curl -F file=@tests/fixtures/invoice_acorn.html -F schema_name=invoice \
+  http://localhost:8000/api/runs/upload
+# → {"task_id": "...", "task_status": "pending", "filename": "invoice_acorn.html", ...}
+
+curl http://localhost:8000/api/runs/{task_id}
+```
+
+## Local development (without Docker for the app)
+
+### Prerequisites
 
 - Python 3.11+
 - Docker (for PostgreSQL and Redis)
 - An OpenAI API key
 
-## Installation
+### Installation
 
 ```bash
 git clone https://github.com/cristinamunteanu/docpipe.git
@@ -68,7 +98,7 @@ source .venv/bin/activate
 pip install -e ".[openai,dev]"
 ```
 
-## Configuration
+### Configuration
 
 ```bash
 cp .env.example .env
@@ -81,15 +111,15 @@ Key settings in `.env`:
 LLM__PROVIDER=openai
 LLM__MODEL=gpt-4o-mini
 OPENAI_API_KEY=sk-...
-DB__URL=postgresql://docpipe:docpipe@localhost:5432/docpipe
+DB__URL=postgresql+psycopg2://docpipe:docpipe@localhost:5432/docpipe
 PIPELINE__CONFIDENCE_THRESHOLD=0.75
 ```
 
-## Running locally
+### Running locally
 
-**Start infrastructure:**
+**Start infrastructure only:**
 ```bash
-docker compose up -d
+docker compose up -d postgres redis
 ```
 
 **Apply database migrations:**
@@ -133,11 +163,19 @@ Possible statuses: `STORED` · `QUARANTINED` · `DUPLICATE` · `FAILED`
 
 ## API
 
-**Submit a document:**
+**Upload a document** (PDF or HTML, up to `PIPELINE__MAX_UPLOAD_MB`, default 20 MB):
+```bash
+curl -F file=@report.pdf -F schema_name=income_statement \
+  http://localhost:8000/api/runs/upload
+# → {"task_id": "...", "task_status": "pending", "filename": "report.pdf", "size_bytes": 48213}
+```
+
+**Submit a document by path** (the path must be readable by the worker; in Docker the
+sample files are mounted at `/app/samples`):
 ```bash
 curl -X POST http://localhost:8000/api/runs \
   -H "Content-Type: application/json" \
-  -d '{"source": "report.pdf", "schema_name": "income_statement", "schema_version": "1.0"}'
+  -d '{"source": "/app/samples/income_statement.pdf", "schema_name": "income_statement"}'
 # → {"task_id": "...", "task_status": "pending"}
 ```
 

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from uuid import UUID
+import re
+from pathlib import Path
+from uuid import UUID, uuid4
 
 from celery.result import AsyncResult
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 
@@ -17,7 +19,9 @@ from docpipe.api.schemas import (
     RunRequest,
     RunResponse,
     TaskResultResponse,
+    UploadRunResponse,
 )
+from docpipe.config import PipelineSettings
 from docpipe.llm.base import LLMAdapter
 from docpipe.storage.tables import financial_records, pipeline_runs, quarantine
 from docpipe.tasks import run_pipeline_task
@@ -43,6 +47,11 @@ def _adapter(request: Request) -> LLMAdapter:
 def _threshold(request: Request) -> float:
     """Return the configured confidence threshold from app state."""
     return request.app.state.settings.pipeline.confidence_threshold
+
+
+def _pipeline_settings(request: Request) -> PipelineSettings:
+    """Return the pipeline settings (upload dir, size limit) from app state."""
+    return request.app.state.settings.pipeline
 
 
 # ---------------------------------------------------------------------------
@@ -77,6 +86,73 @@ def submit_run(
         confidence_threshold=threshold,
     )
     return RunResponse(task_id=task.id, task_status="pending")
+
+
+_ALLOWED_UPLOAD_SUFFIXES = {".pdf", ".html", ".htm"}
+_CHUNK_SIZE = 1024 * 1024
+
+
+def _safe_filename(name: str) -> str:
+    """Strip any directory part and unsafe characters from a client-supplied filename."""
+    base = Path(name).name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", base).lstrip(".")
+    return cleaned or "document"
+
+
+@router.post("/runs/upload", response_model=UploadRunResponse, status_code=202)
+def upload_run(
+    file: UploadFile = File(description="PDF or HTML document to process."),
+    schema_name: str = Form(description="Target extraction schema (e.g. 'invoice')."),
+    schema_version: str = Form(default="1.0"),
+    threshold: float = Depends(_threshold),
+    pipeline_settings: PipelineSettings = Depends(_pipeline_settings),
+) -> UploadRunResponse:
+    """Upload a document and enqueue a pipeline run for it.
+
+    The file is saved under the shared upload directory so the Celery worker can
+    read it, then processed exactly like POST /api/runs.
+    """
+    filename = _safe_filename(file.filename or "")
+    suffix = Path(filename).suffix.lower()
+    if suffix not in _ALLOWED_UPLOAD_SUFFIXES:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported file type '{suffix or 'none'}'. Allowed: .pdf, .html, .htm",
+        )
+
+    upload_dir = Path(pipeline_settings.upload_dir).resolve()
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    destination = upload_dir / f"{uuid4().hex}_{filename}"
+    max_bytes = pipeline_settings.max_upload_mb * 1024 * 1024
+
+    written = 0
+    try:
+        with destination.open("wb") as out:
+            while chunk := file.file.read(_CHUNK_SIZE):
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds the {pipeline_settings.max_upload_mb} MB limit",
+                    )
+                out.write(chunk)
+    except HTTPException:
+        destination.unlink(missing_ok=True)
+        raise
+
+    if written == 0:
+        destination.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+
+    task = run_pipeline_task.delay(
+        str(destination),
+        schema_name=schema_name,
+        schema_version=schema_version,
+        confidence_threshold=threshold,
+    )
+    return UploadRunResponse(
+        task_id=task.id, task_status="pending", filename=filename, size_bytes=written
+    )
 
 
 @router.get("/runs/{task_id}", response_model=TaskResultResponse)
