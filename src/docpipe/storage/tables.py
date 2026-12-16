@@ -6,7 +6,6 @@ batch writes to keep per-row overhead low.
 
 from __future__ import annotations
 
-from sqlalchemy import Column as C
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -18,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import Column as C
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 metadata = MetaData()

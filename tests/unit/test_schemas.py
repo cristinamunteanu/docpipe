@@ -189,7 +189,16 @@ def test_invoice_overdue_status():
 def test_invoice_invalid_status_rejected():
     """Unknown payment_status values raise a ValidationError."""
     with pytest.raises(ValidationError):
-        Invoice(payment_status="unpaid")
+        Invoice(payment_status="refunded")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("unpaid", "pending"), ("Settled", "paid"), (" past due ", "overdue")],
+)
+def test_invoice_status_synonyms_normalised(raw: str, expected: str):
+    """Common LLM synonyms map to the canonical paid/pending/overdue literals."""
+    assert Invoice(payment_status=raw).payment_status == expected
 
 
 def test_invoice_negative_subtotal_rejected():
