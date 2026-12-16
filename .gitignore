@@ -46,3 +46,4 @@ alembic/versions/*.pyc
 # Logs
 *.log
 logs/
+uploads/
