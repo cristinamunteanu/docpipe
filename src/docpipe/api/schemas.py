@@ -23,6 +23,13 @@ class RunResponse(BaseModel):
     task_status: str = "pending"
 
 
+class UploadRunResponse(RunResponse):
+    """Response from POST /api/runs/upload — file stored and task enqueued."""
+
+    filename: str
+    size_bytes: int
+
+
 class TaskResultResponse(BaseModel):
     """Response from GET /api/runs/{task_id} once a task has completed."""
 
