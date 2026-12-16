@@ -23,7 +23,7 @@ def test_settings() -> Settings:
     """Settings instance wired to test infrastructure (overrides via env vars in CI)."""
     return Settings(
         llm=LLMSettings(provider="openai", model="gpt-4o-mini"),
-        db=DatabaseSettings(url="postgresql://docpipe:docpipe@localhost:5432/docpipe_test"),  # type: ignore[arg-type]
+        db=DatabaseSettings(url="postgresql+psycopg2://docpipe:docpipe@localhost:5432/docpipe_test"),  # type: ignore[arg-type]
         redis=RedisSettings(url="redis://localhost:6379/1"),  # type: ignore[arg-type]
         pipeline=PipelineSettings(confidence_threshold=0.5),
     )
@@ -35,7 +35,7 @@ def test_settings() -> Settings:
 
 _TEST_DB_URL = os.getenv(
     "INTEGRATION_DB_URL",
-    "postgresql://docpipe:docpipe@localhost:5432/docpipe_test",
+    "postgresql+psycopg2://docpipe:docpipe@localhost:5432/docpipe_test",
 )
 
 
